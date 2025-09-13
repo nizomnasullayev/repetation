@@ -1,0 +1,14 @@
+.inprogress{
+    background: rgb(155, 177, 112);
+}
+.completed{
+    background: yellow;
+}
+.verified{
+    background: rgb(31, 196, 31);
+}
+
+.active{
+    background: black;
+    color: #fff;
+}
