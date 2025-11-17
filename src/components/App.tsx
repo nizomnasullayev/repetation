@@ -1,185 +1,121 @@
-import { Box, Button, Modal, Typography } from "@mui/material";
-import { useEffect, useState } from "react";
-import { useForm } from "react-hook-form";
-import { toast } from 'react-toastify';
+import { useEffect, useMemo, useState } from "react";
+import type { User } from "../types/Types";
 import { client } from "../apiclient/apiClient";
-import Modal2 from 'react-bootstrap/Modal';
-import InfiniteScroll from 'react-infinite-scroll-component';
-
-interface Post {
-    userId: number,
-    id: number,
-    title: string,
-    body: string
-}
-
-const style = {
-    position: 'absolute',
-    top: '50%',
-    left: '50%',
-    transform: 'translate(-50%, -50%)',
-    width: 400,
-    bgcolor: 'background.paper',
-    border: '2px solid #000',
-    boxShadow: 24,
-    p: 4,
-};
-
-
+import Navbar from "./Navbar";
+import UserForm from "./UserForm";
+import UserCard from "./UserCard";
+import Pagination from "./Pagination";
+import EditModal from "./EditModal";
+import Toasts from "./Toasts";
 
 function App() {
-
-    const [posts, setPosts] = useState<Post[]>([])
-    const [isOpen, setOpen] = useState(false)
-    const [delId, setDelId] = useState<number | null>(null)
-    const [selectedPost, setSelectedPost] = useState<Post | null>(null)
-    const { handleSubmit, reset, register } = useForm()
-
+    const [users, setUsers] = useState<User[]>([]);
+    const [loading, setLoading] = useState(false);
+    const [toasts, setToasts] = useState<{ id: string, message: string, kind: "success" | "danger" }[]>([]);
+    const [search, setSearch] = useState("");
+    const [selectedCities, setSelectedCities] = useState<string[]>([]);
     const [page, setPage] = useState(1);
-    const [hasMore, setHasMore] = useState(true);
+    const [pageSize, setPageSize] = useState(6);
+    const [dark, setDark] = useState(() => localStorage.getItem("dark") === "1");
+    const [editUser, setEditUser] = useState<User | null>(null);
+    const [showEdit, setShowEdit] = useState(false);
 
-    const handleClose2 = () => setDelId(null)
-    const handleShow = (id: number) => setDelId(id);
+    const load = async () => {
+        setLoading(true);
+        try { const res = await client.get("/users"); setUsers(res.data); }
+        catch { pushToast("Failed to load users", "danger"); }
+        finally { setLoading(false); }
+    };
+    useEffect(() => { load(); }, []);
+    useEffect(() => { document.body.classList.toggle("dark", dark); localStorage.setItem("dark", dark ? "1" : "0"); }, [dark]);
 
-    useEffect(() => {
-        getPosts(page)
-    }, [page])
+    const pushToast = (message: string, kind: "success" | "danger" = "success") => {
+        const id = String(Date.now()) + Math.random().toString(36).slice(2, 8);
+        setToasts(t => [{ id, message, kind }, ...t]);
+        setTimeout(() => setToasts(t => t.filter(x => x.id !== id)), 4000);
+    };
+    const removeToast = (id: string) => setToasts(t => t.filter(x => x.id !== id));
 
-    useEffect(() => {
-        if (selectedPost) {
-            reset({
-                title: selectedPost.title,
-                body: selectedPost.body
-            })
-        } else {
-            reset({ title: "", body: "" })
-        }
-    }, [selectedPost, reset])
+    const handleDelete = async (id: number) => {
+        if (!confirm("Delete this user?")) return;
+        try { await client.delete(`/users/${id}`); pushToast("User deleted", "success"); load(); }
+        catch { pushToast("Delete failed", "danger"); }
+    };
 
-    const getPosts = async (page: number) => {
-        const limit = 10;
-        const res = await client.get(`/posts?_page=${page}&_limit=${limit}`);
-        const newPosts: Post[] = res.data;
+    const openEdit = (user: User) => { setEditUser(user); setShowEdit(true); };
+    const closeEdit = () => { setShowEdit(false); setEditUser(null); };
+    const afterSaved = () => load();
 
-        setPosts((prev) => [...prev, ...newPosts]);
+    const cities = useMemo(() => Array.from(new Set(users.map(u => u.address.city))).sort(), [users]);
 
-        if (newPosts.length < limit) setHasMore(false);
-    }
+    const filtered = useMemo(() => {
+        const q = search.trim().toLowerCase();
+        return users.filter(u => {
+            const matchesName = u.username.toLowerCase().includes(q);
+            const matchesCity = selectedCities.length === 0 || selectedCities.includes(u.address.city);
+            return matchesName && matchesCity;
+        });
+    }, [users, search, selectedCities]);
 
-    const createPost = (data: any) => {
-        if (selectedPost) {
-            const updated = { ...selectedPost, ...data }
-            updatePost(updated)
-        } else {
-            client({
-                url: `/posts`,
-                method: "POST",
-                data: { ...data, userId: 16565656 }
-            }).then(() => {
-                toast.success('Post created successfully')
-                setOpen(false)
-                reset()
-
-                setPosts([])
-                setPage(1)
-                setHasMore(true)
-            })
-        }
-        reset({ title: "", body: "" })
-    }
-
-    const delPost = (id: number) => {
-        client.delete(`/posts/${id}`).then(() => {
-            setPosts(posts.filter(p => p.id !== id))
-        })
-    }
-
-    const editPost = (id: number) => {
-        const post = posts.find(p => p.id == id)
-        if (post) {
-            setSelectedPost(post)
-            setOpen(true)
-        }
-    }
-
-    const updatePost = (updated: Post) => {
-        client.patch(`/posts/${updated.id}`, updated).then(() => {
-            setPosts(posts.map(p => p.id === updated.id ? updated : p))
-            toast.success('post updated successfully')
-            setOpen(false)
-        }).catch(() => toast.error("post updating error"))
-    }
+    const total = filtered.length;
+    const pages = Math.max(1, Math.ceil(total / pageSize));
+    useEffect(() => { if (page > pages) setPage(pages); }, [pages, page]);
+    const displayed = useMemo(() => { const start = (page - 1) * pageSize; return filtered.slice(start, start + pageSize); }, [filtered, page, pageSize]);
 
     return (
-        <div className="container">
-            <InfiniteScroll
-                dataLength={posts.length}
-                next={() => setPage(prev => prev + 1)}
-                hasMore={hasMore}
-                loader={<h4>Loading...</h4>}
-                endMessage={<p>No more posts 🚀</p>}
-            >
+        <div>
+            <Navbar
+                dark={dark} onToggleDark={() => setDark(d => !d)}
+                search={search} setSearch={setSearch}
+                cities={cities} selectedCities={selectedCities} setSelectedCities={setSelectedCities}
+            />
 
-                <Button variant="contained" onClick={() => setOpen(true)}>Open modal</Button>
-                <div className="row" >
-                    {posts.map(post => {
-                        return (
-                            <div key={post.id} className="col-md-3 my-2" >
-                                <div className="card" >
-                                    <div className="card-header"><strong>{post.id} {post.title}</strong></div>
-                                    <div className="card-body">
-                                        <p>{post.body}</p>
-                                        <button onClick={() => handleShow(post.id)} title="Delete" className="btn btn-danger">del</button>
-                                        <button onClick={() => editPost(post.id)} className="btn btn-warning mx-3">edit</button>
-                                    </div>
+            <div className="container-fluid">
+                <div className="row">
+                    <aside className="col-md-3 sidebar p-4 bg-white">
+                        <UserForm onCreated={load} pushToast={pushToast} />
+                        <div className="mt-3">
+                            <label className="form-label">Page size</label>
+                            <select className="form-select" value={String(pageSize)} onChange={e => { setPageSize(Number(e.target.value)); setPage(1); }}>
+                                <option value="3">3</option>
+                                <option value="6">6</option>
+                                <option value="9">9</option>
+                            </select>
+                        </div>
+                        <div className="mt-4">
+                            <button className="btn btn-outline-secondary w-100" onClick={load}>Refresh</button>
+                        </div>
+                    </aside>
+
+                    <main className="col-md-9 p-4">
+                        <div className="d-flex justify-content-between align-items-center mb-3">
+                            <h3 className="mb-0">Users</h3>
+                            <div className="text-muted">{total} result(s)</div>
+                        </div>
+
+                        {loading ? (
+                            <div className="d-flex justify-content-center my-5"><div className="spinner-border"></div></div>
+                        ) : (
+                            <>
+                                <div className="row g-3 mb-3">
+                                    {displayed.map(u => <div key={u.id} className="col-md-6 col-lg-4">
+                                        <UserCard user={u} onEdit={openEdit} onDelete={handleDelete} />
+                                    </div>)}
                                 </div>
-                            </div>
-                        )
-                    })}
+                                <div className="d-flex justify-content-between align-items-center">
+                                    <Pagination total={total} page={page} pageSize={pageSize} onChange={p => setPage(p)} />
+                                    <small className="text-muted">Page {page} of {pages}</small>
+                                </div>
+                            </>
+                        )}
+                    </main>
                 </div>
+            </div>
 
-                <Modal
-                    open={isOpen}
-                    onClose={() => setOpen(false)}
-                    aria-labelledby="modal-modal-title"
-                    aria-describedby="modal-modal-description"
-                >
-                    <Box sx={style} >
-                        <Typography id="modal-modal-title" variant="h6" component="h2">
-                            Create Post
-                        </Typography>
-                        <Typography id="modal-modal-description" sx={{ mt: 2 }}>
-                            <form onSubmit={handleSubmit(createPost)} >
-                                <div className="mb-3">
-                                    <label htmlFor="title" className="form-label">Title</label>
-                                    <input {...register("title")} type="text" className="form-control" id="title" />
-                                </div>
-                                <div className="mb-3">
-                                    <label htmlFor="body" className="form-label">Body</label>
-                                    <textarea {...register("body")} name="body" className="form-control" ></textarea>
-                                </div>
-                                <button type="submit" className="btn btn-primary">Submit</button>
-                            </form>
-                        </Typography>
-                    </Box>
-                </Modal>
-
-                <Modal2 show={delId !== null} onHide={handleClose2}>
-                    <Modal2.Header closeButton>
-                        <h2>Deleting Post</h2>
-                    </Modal2.Header>
-                    <Modal2.Body>are you sure to delete this post</Modal2.Body>
-                    <Modal2.Footer>
-                        <button onClick={() => handleClose2()} className="btn btn-outline-success">cancel</button>
-                        <button onClick={() => {
-                            if (delId !== null) delPost(delId)
-                            handleClose2()
-                        }} className="btn btn-outline-danger">yes</button>
-                    </Modal2.Footer>
-                </Modal2>
-            </InfiniteScroll>
+            <EditModal show={showEdit} user={editUser} onClose={closeEdit} onSaved={afterSaved} pushToast={pushToast} />
+            <Toasts toasts={toasts} removeToast={removeToast} />
         </div>
-    )
+    );
 }
 
-export default App
+export default App;

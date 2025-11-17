@@ -1,12 +1,8 @@
-import { createRoot } from 'react-dom/client'
-import "bootstrap/dist/css/bootstrap.min.css"
-import { ToastContainer } from 'react-toastify';
-import App from './components/App';
-// import InfiniteScroll from './components/InfinteScroll';
+import { createRoot } from "react-dom/client";
+import "bootstrap/dist/css/bootstrap.min.css";
+import "bootstrap-icons/font/bootstrap-icons.css";
+import "./index.css";
+import App from "./components/App";
 
-createRoot(document.getElementById('root')!).render(
-  <>
-    <App />
-    <ToastContainer />
-  </>
-)
+const root = createRoot(document.getElementById("root")!);
+root.render(<App />);

@@ -1,0 +1,30 @@
+/* small helpers */
+
+body.dark {
+    background: #121217;
+    color: #e6e6e6;
+}
+
+/* toast stack */
+.toast-stack {
+    position: fixed;
+    top: 1rem;
+    right: 1rem;
+    z-index: 1080;
+}
+
+/* sidebar */
+.sidebar {
+    min-height: 100vh;
+    border-right: 1px solid rgba(0, 0, 0, 0.08);
+}
+
+/* dark sidebar */
+body.dark .sidebar {
+    border-color: rgba(255, 255, 255, 0.06);
+}
+
+/* modal backdrop fix when using show class manually */
+.modal-backdrop.show {
+    opacity: 0.5;
+}
